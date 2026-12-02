@@ -19,13 +19,16 @@ export default function Usuarios() {
   const toast = useToast()
   const [q, setQ] = useState('')
   const [tipo, setTipo] = useState('')
-  const [status, setStatus] = useState('')
-  const [sancionado, setSancionado] = useState(params.get('sancionado') || '')
+  const [status, setStatus] = useState(params.get('estado') || (params.get('sancionado') === 'si' ? 'SANCIONADO' : ''))
   const [suspension, setSuspension] = useState(null)
   const [form, setForm] = useState(null)
   const [baja, setBaja] = useState(null)
   const busqueda = useDebounced(q)
-  const lista = usePaginatedList(listUsuarios, { q: busqueda.trim(), tipo_usuario: tipo, status, sancionado })
+  const lista = usePaginatedList(listUsuarios, {
+    q: busqueda.trim(), tipo_usuario: tipo,
+    status: status === 'SANCIONADO' ? '' : status,
+    sancionado: status === 'SANCIONADO' ? 'si' : status ? 'no' : '',
+  })
 
   return (
     <main className={ui.page}>
@@ -57,14 +60,7 @@ export default function Usuarios() {
             <select value={status} onChange={event => setStatus(event.target.value)}>
               <option value="">Todos</option>
               {Object.entries(ESTADOS_USUARIO).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
-          <label className={ui.filter}>
-            Sanción por préstamo
-            <select value={sancionado} onChange={event => setSancionado(event.target.value)}>
-              <option value="">Todos</option>
-              <option value="si">Sancionados</option>
-              <option value="no">Sin sanción vigente</option>
+              <option value="SANCIONADO">Sancionado</option>
             </select>
           </label>
         </div>
@@ -79,7 +75,7 @@ export default function Usuarios() {
           <div className={ui.tableWrap}>
             <table>
               <thead>
-                <tr><th>Usuario</th><th>DNI</th><th>CUI</th><th>Tipo</th><th>Estado de cuenta</th><th>Sanción</th><th /></tr>
+                <tr><th>Usuario</th><th>DNI</th><th>CUI</th><th>Tipo</th><th>Estado</th><th /></tr>
               </thead>
               <tbody>
                 {lista.results.map(usuario => (
@@ -91,8 +87,15 @@ export default function Usuarios() {
                     <td>{usuario.dni}</td>
                     <td>{usuario.cui || '—'}</td>
                     <td>{TIPOS_USUARIO[usuario.tipo_usuario]}</td>
-                    <td><StatusBadge value={usuario.status} labels={ESTADOS_USUARIO} /></td>
-                    <td>{estaSancionado(usuario) ? <><StatusBadge value="SUSPENDIDO" labels={{ SUSPENDIDO: 'Sancionado' }} /><span className={ui.cellSecondary}>Hasta {formatearFecha(usuario.suspendido_hasta)}</span></> : 'Sin sanción'}</td>
+                    <td>
+                      {estaSancionado(usuario) ? (
+                        <>
+                          <StatusBadge value="SANCIONADO" labels={{ SANCIONADO: 'Sancionado' }} tone="danger" />
+                          <span className={ui.cellSecondary}>Hasta {formatearFecha(usuario.suspendido_hasta)}</span>
+                          {usuario.status !== 'ACTIVO' && <span className={ui.cellSecondary}>Cuenta: {ESTADOS_USUARIO[usuario.status]}</span>}
+                        </>
+                      ) : <StatusBadge value={usuario.status} labels={ESTADOS_USUARIO} />}
+                    </td>
                     <td>
                       <div className={ui.rowActions}>
                         <button className={ui.link} onClick={() => setForm({ id: usuario.id })}>Editar</button>

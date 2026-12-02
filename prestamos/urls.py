@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     ColaAdminListView,
+    ColaRecursosAdminListView,
     ColaListCreateView,
     ColaSalirView,
     FeriadoAdminDetailView,
@@ -34,6 +35,7 @@ urlpatterns = [
     path('cola/', ColaListCreateView.as_view()),
     path('cola/<uuid:pk>/', ColaSalirView.as_view()),
     path('admin/cola/', ColaAdminListView.as_view()),
+    path('admin/cola/recursos/', ColaRecursosAdminListView.as_view()),
 
     path('admin/reservas/', PrestamoListView.as_view()),
     path('admin/reservas/<uuid:pk>/', PrestamoDetailView.as_view()),

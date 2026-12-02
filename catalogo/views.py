@@ -15,7 +15,7 @@ from auditoria.models import AccionAuditoria
 from auditoria.services import registrar
 
 from .models import Categoria, EjemplarFisico, EstadoFicha, FichaRecurso
-from .serializers import CategoriaSerializer, EjemplarFisicoSerializer, FichaRecursoAdminSerializer, FichaRecursoSerializer
+from .serializers import CategoriaSerializer, EjemplarFisicoSerializer, FichaRecursoAdminSerializer, FichaRecursoSerializer, FichaRecursoDetalleSerializer
 from .services import Conflicto, dar_de_baja_ficha, reactivar_ficha
 
 FILTROS_CATALOGO = [
@@ -74,7 +74,7 @@ class RecursoListView(generics.ListAPIView):
 
 
 class RecursoDetailView(generics.RetrieveAPIView):
-    serializer_class = FichaRecursoSerializer
+    serializer_class = FichaRecursoDetalleSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):

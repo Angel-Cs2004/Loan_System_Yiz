@@ -1,5 +1,8 @@
 import uuid
 
+from django.db.models import Count, Prefetch, Q
+from catalogo.models import EstadoEjemplar, FichaRecurso
+
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
@@ -14,12 +17,15 @@ from auditoria.services import registrar
 from .models import ColaReserva, EstadoCola, EstadoPrestamo, Feriado, PoliticaPrestamo, Prestamo
 from .serializers import (
     ColaCreateSerializer,
+    ColaAdminEntradaSerializer,
+    ColaRecursoAdminSerializer,
     ColaReservaSerializer,
     DevolucionSerializer,
     FeriadoSerializer,
     PerdidaSerializer,
     PoliticaPrestamoSerializer,
     PrestamoAdminCreateSerializer,
+    PrestamoAdminSerializer,
     PrestamoCreateSerializer,
     PrestamoSerializer,
 )
@@ -137,7 +143,7 @@ class ColaSalirView(generics.DestroyAPIView):
 
 
 class ColaAdminListView(generics.ListAPIView):
-    serializer_class = ColaReservaSerializer
+    serializer_class = ColaAdminEntradaSerializer
     permission_classes = [EsAdministrador]
 
     @extend_schema(parameters=[
@@ -148,7 +154,7 @@ class ColaAdminListView(generics.ListAPIView):
         return super().get(request, *args, **kwargs)
 
     def get_queryset(self):
-        queryset = ColaReserva.objects.select_related('usuario', 'ficha_recurso')
+        queryset = ColaReserva.objects.select_related('usuario', 'ficha_recurso').order_by('fecha_solicitud', 'pk')
         ficha = self.request.query_params.get('ficha_recurso')
         if ficha:
             try:
@@ -164,6 +170,46 @@ class ColaAdminListView(generics.ListAPIView):
         return queryset
 
 
+class ColaRecursosAdminListView(generics.ListAPIView):
+    """Una pagina contiene fichas completas, no fragmentos de una misma cola."""
+    serializer_class = ColaRecursoAdminSerializer
+    permission_classes = [EsAdministrador]
+
+    @extend_schema(parameters=[
+        OpenApiParameter('q', str, description='Nombre del recurso'),
+        OpenApiParameter('estado', str, description=', '.join(EstadoCola.values)),
+    ])
+    def get(self, request, *args, **kwargs):
+        return super().get(request, *args, **kwargs)
+
+    def get_queryset(self):
+        # distinct evita multiplicar ejemplares por solicitudes al combinar relaciones.
+        queryset = FichaRecurso.objects.select_related('categoria').annotate(
+            total_ejemplares=Count('ejemplares', filter=~Q(ejemplares__estado=EstadoEjemplar.DADO_DE_BAJA), distinct=True),
+            disponibles=Count('ejemplares', filter=Q(ejemplares__estado=EstadoEjemplar.DISPONIBLE), distinct=True),
+            prestados=Count('ejemplares', filter=Q(ejemplares__estado=EstadoEjemplar.PRESTADO), distinct=True),
+            reservados=Count('ejemplares', filter=Q(ejemplares__estado=EstadoEjemplar.RESERVADO), distinct=True),
+            mantenimiento=Count('ejemplares', filter=Q(ejemplares__estado=EstadoEjemplar.EN_MANTENIMIENTO), distinct=True),
+            esperando=Count('cola', filter=Q(cola__estado=EstadoCola.ESPERANDO), distinct=True),
+            atendidos=Count('cola', filter=Q(cola__estado=EstadoCola.ATENDIDO), distinct=True),
+            cancelados=Count('cola', filter=Q(cola__estado=EstadoCola.CANCELADO), distinct=True),
+        ).filter(Q(esperando__gt=0) | Q(atendidos__gt=0) | Q(cancelados__gt=0))
+        q = self.request.query_params.get('q', '').strip()
+        if q:
+            queryset = queryset.filter(nombre__icontains=q)
+        estado = self.request.query_params.get('estado')
+        conteos = {EstadoCola.ESPERANDO: 'esperando', EstadoCola.ATENDIDO: 'atendidos', EstadoCola.CANCELADO: 'cancelados'}
+        if estado:
+            if estado not in conteos:
+                raise ValidationError({'estado': f'Debe ser uno de: {", ".join(EstadoCola.values)}.'})
+            queryset = queryset.filter(**{f'{conteos[estado]}__gt': 0})
+        return queryset.prefetch_related(Prefetch(
+            'cola', queryset=ColaReserva.objects.filter(estado=EstadoCola.ESPERANDO)
+                .select_related('usuario', 'ficha_recurso').order_by('fecha_solicitud', 'pk'),
+            to_attr='cola_pendiente',
+        )).order_by('-esperando', 'nombre', 'pk')
+
+
 def validar_filtro_estado(estado):
     if estado not in EstadoPrestamo.values:
         raise ValidationError(
@@ -173,7 +219,7 @@ def validar_filtro_estado(estado):
 
 
 class PrestamoListView(generics.ListAPIView):
-    serializer_class = PrestamoSerializer
+    serializer_class = PrestamoAdminSerializer
     permission_classes = [EsAdministrador]
 
     @extend_schema(

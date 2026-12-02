@@ -59,9 +59,11 @@ export default function RecursoPortal() {
         const { data } = await ingresarCola(id)
         setEntradaCola(data)
         setColas(prev => [...(prev || []), data])
+        recurso.reload()
       }
     } catch (err) {
       setError(apiError(err))
+      recurso.reload()
     } finally {
       setEnviando(false)
     }
@@ -81,6 +83,7 @@ export default function RecursoPortal() {
   const ficha = recurso.data
   const disponible = ficha.disponibles > 0
   const agotado = ficha.disponibilidad === 'AGOTADO'
+  const colaLlena = agotado && ficha.cola_esperando >= ficha.limite_cola
   const yaEnCola = colas?.find(entrada => entrada.ficha_recurso === id)
   const restriccion = errorRestricciones || restriccionPrestamo(user, prestamos)
 
@@ -108,6 +111,14 @@ export default function RecursoPortal() {
           </dl>
 
           <SuspensionAlert mensaje={restriccion} />
+          {agotado && (
+            <div className={styles.queueCapacity}>
+              <strong>Cola de espera: {ficha.cola_esperando} / {ficha.limite_cola}</strong>
+              <progress max={ficha.limite_cola} value={Math.min(ficha.cola_esperando, ficha.limite_cola)} aria-label="Ocupación de la cola" />
+              <button type="button" className={`${ui.button} ${ui.secondary} ${ui.small}`} disabled={enviando} onClick={() => recurso.reload()}>Actualizar cupos</button>
+              <span className={ui.hint}>{colaLlena ? 'Cola llena. Vuelve cuando se libere un cupo.' : `${Math.max(0, ficha.limite_cola - ficha.cola_esperando)} cupo(s) disponible(s).`}</span>
+            </div>
+          )}
           {reserva ? (
             <div className={styles.success} role="status">
               <strong>¡Reserva registrada!</strong>
@@ -125,8 +136,8 @@ export default function RecursoPortal() {
             </div>
           ) : (
             <div className={styles.reserve}>
-              <button className={ui.button} disabled={Boolean(restriccion) || enviando || (!disponible && !agotado)} onClick={hacerReserva}>
-                {enviando ? 'Procesando…' : disponible ? 'Reservar' : agotado ? 'Unirme a la cola' : 'No hay ejemplares'}
+              <button className={ui.button} disabled={Boolean(restriccion) || enviando || colaLlena || (!disponible && !agotado)} onClick={hacerReserva}>
+                {enviando ? 'Procesando…' : disponible ? 'Reservar' : colaLlena ? 'Cola llena' : agotado ? 'Unirme a la cola' : 'No hay ejemplares'}
               </button>
               <span className={ui.hint}>{disponible ? 'Recoge tu reserva hasta el final del siguiente día hábil (se consideran feriados).' : agotado ? 'Te avisaremos por correo cuando la cola te asigne una reserva.' : 'Este recurso no tiene ejemplares prestables.'}</span>
             </div>

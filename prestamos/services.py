@@ -12,6 +12,7 @@ from catalogo.services import ejemplares_prestables, estado_tras_devolucion
 from .models import (
     ESTADOS_ENTREGADOS,
     ESTADOS_PENDIENTES,
+    MAX_USUARIOS_COLA,
     ColaReserva,
     EstadoCola,
     EstadoPrestamo,
@@ -142,7 +143,13 @@ def validar_puede_prestar(usuario, ficha):
         raise ValidationError(f'Alcanzaste el maximo de {maximo} prestamos simultaneos.')
 
 
+@transaction.atomic
 def unirse_a_cola(usuario, ficha):
+    # Serializa las altas de una misma ficha, incluso con solicitudes simultaneas.
+    ficha = FichaRecurso.objects.select_for_update().get(pk=ficha.pk)
+    usuario = get_user_model().objects.get(pk=usuario.pk)
+    if not usuario.is_active:
+        raise ValidationError('La cuenta no esta activa.')
     if usuario.suspendido_hasta and usuario.suspendido_hasta >= hoy():
         raise ValidationError(f'Estas suspendido de prestamos hasta el {usuario.suspendido_hasta}.')
     if ficha.estado_ficha != EstadoFicha.ACTIVA:
@@ -151,8 +158,11 @@ def unirse_a_cola(usuario, ficha):
         raise ValidationError('Hay ejemplares disponibles; reserva directamente en vez de ponerte en cola.')
     if Prestamo.objects.filter(usuario=usuario, estado__in=ESTADOS_PENDIENTES, ejemplar_fisico__ficha_recurso=ficha).exists():
         raise ValidationError('Ya tienes un ejemplar de este recurso prestado o reservado.')
-    if ColaReserva.objects.filter(usuario=usuario, ficha_recurso=ficha, estado=EstadoCola.ESPERANDO).exists():
+    espera = ColaReserva.objects.filter(ficha_recurso=ficha, estado=EstadoCola.ESPERANDO)
+    if espera.filter(usuario=usuario).exists():
         raise ValidationError('Ya estas en la cola de este recurso.')
+    if espera.count() >= MAX_USUARIOS_COLA:
+        raise ValidationError(f'La cola de espera esta llena (maximo {MAX_USUARIOS_COLA} usuarios).')
     return ColaReserva.objects.create(usuario=usuario, ficha_recurso=ficha)
 
 
@@ -175,7 +185,7 @@ def atender_cola(ficha):
     siguiente = (
         ColaReserva.objects.select_for_update(skip_locked=True)
         .filter(ficha_recurso=ficha, estado=EstadoCola.ESPERANDO)
-        .order_by('fecha_solicitud')
+        .order_by('fecha_solicitud', 'pk')
         .first()
     )
     if siguiente is None:

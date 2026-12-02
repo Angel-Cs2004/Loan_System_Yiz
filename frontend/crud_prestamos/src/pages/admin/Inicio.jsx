@@ -18,9 +18,9 @@ const TARJETAS = [
   { key: 'activos', label: 'Préstamos activos', hint: 'Recursos fuera, dentro del plazo', to: '/admin/prestamos?estado=ACTIVO' },
   { key: 'vencidos', label: 'Préstamos vencidos', hint: 'Pasaron su fecha límite', to: '/admin/prestamos?estado=VENCIDO' },
   { key: 'ejemplares', label: 'Ejemplares disponibles', hint: 'Ejemplares en el catálogo', to: '/admin/recursos' },
-  { key: 'usuarios', label: 'Usuarios activos', hint: 'Cuentas activas (pueden tener restricciones)', to: '/admin/usuarios' },
-  { key: 'sancionados', label: 'Usuarios sancionados', hint: 'No pueden solicitar nuevos préstamos', to: '/admin/usuarios?sancionado=si' },
-  { key: 'colas', label: 'Cola de espera', hint: 'Solicitudes esperando recursos', to: '/admin/cola' },
+  { key: 'usuarios', label: 'Usuarios activos', hint: 'Cuentas activas sin sanción vigente', to: '/admin/usuarios?estado=ACTIVO' },
+  { key: 'sancionados', label: 'Usuarios sancionados', hint: 'No pueden solicitar nuevos préstamos', to: '/admin/usuarios?estado=SANCIONADO' },
+  { key: 'colas', label: 'Cola de reserva', hint: 'Solicitudes esperando recursos', to: '/admin/cola' },
 ]
 
 function ListaCorta({ titulo, descripcion, prestamos, vacio, plazo, onDone, verTodo }) {
@@ -74,7 +74,7 @@ const cargar = useCallback(async () => {
           const { data } = await listRecursosAdmin({ ...p, page_size: 100 })
           return { data: { count: pagina(data).results.reduce((s, r) => s + (Number(r.total_ejemplares) || 0), 0) } }
         }, { estado_ficha: 'ACTIVA' }),
-        contar(listUsuarios, { status: 'ACTIVO' }),
+        contar(listUsuarios, { status: 'ACTIVO', sancionado: 'no' }),
         contar(listUsuarios, { sancionado: 'si' }),
         contar(listColasAdmin, { estado: 'ESPERANDO' }),
         listPrestamos({ estado: 'RESERVADO', page_size: 5 }),

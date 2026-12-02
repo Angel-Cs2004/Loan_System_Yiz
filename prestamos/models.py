@@ -54,6 +54,9 @@ class Feriado(models.Model):
         return f'{self.fecha} - {self.descripcion}'
 
 
+MAX_USUARIOS_COLA = 3
+
+
 class EstadoCola(models.TextChoices):
     ESPERANDO = 'ESPERANDO', 'Esperando'
     ATENDIDO = 'ATENDIDO', 'Atendido'

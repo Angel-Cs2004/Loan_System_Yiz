@@ -107,6 +107,23 @@ class FichaRecursoSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class FichaRecursoDetalleSerializer(FichaRecursoSerializer):
+    cola_esperando = serializers.SerializerMethodField()
+    limite_cola = serializers.SerializerMethodField()
+
+    class Meta(FichaRecursoSerializer.Meta):
+        fields = FichaRecursoSerializer.Meta.fields + ['cola_esperando', 'limite_cola']
+        read_only_fields = FichaRecursoSerializer.Meta.read_only_fields + ['cola_esperando', 'limite_cola']
+
+    def get_cola_esperando(self, ficha) -> int:
+        from prestamos.models import EstadoCola
+        return ficha.cola.filter(estado=EstadoCola.ESPERANDO).count()
+
+    def get_limite_cola(self, ficha) -> int:
+        from prestamos.models import MAX_USUARIOS_COLA
+        return MAX_USUARIOS_COLA
+
+
 class FichaRecursoAdminSerializer(FichaRecursoSerializer):
     ejemplares = EjemplarFisicoSerializer(many=True, read_only=True)
 

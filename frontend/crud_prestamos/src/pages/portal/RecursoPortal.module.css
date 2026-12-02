@@ -100,3 +100,16 @@
     font-size: 24px;
   }
 }
+
+.queueCapacity {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-heading-secondary);
+}
+.queueCapacity progress {
+  width: 100%;
+  height: 9px;
+  accent-color: var(--color-primary);
+}

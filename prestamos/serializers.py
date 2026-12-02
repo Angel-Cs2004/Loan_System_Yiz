@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -6,7 +7,7 @@ from rest_framework import serializers
 from catalogo.models import CondicionEjemplar, EjemplarFisico, EstadoFicha, FichaRecurso
 from catalogo.services import ejemplares_prestables
 
-from .models import ColaReserva, EstadoCola, EstadoPrestamo, Feriado, PoliticaPrestamo, Prestamo
+from .models import ColaReserva, EstadoCola, EstadoPrestamo, Feriado, PoliticaPrestamo, Prestamo, MAX_USUARIOS_COLA
 from .services import limite_para_recoger
 
 
@@ -101,6 +102,14 @@ class PrestamoSerializer(serializers.ModelSerializer):
         return prestamo.estado == EstadoPrestamo.VENCIDO
 
 
+class PrestamoAdminSerializer(PrestamoSerializer):
+    usuario_nombre = serializers.CharField(source='usuario.get_full_name', read_only=True)
+
+    class Meta(PrestamoSerializer.Meta):
+        fields = PrestamoSerializer.Meta.fields + ['usuario_nombre']
+        read_only_fields = fields
+
+
 class ColaCreateSerializer(serializers.Serializer):
     ficha_recurso = serializers.PrimaryKeyRelatedField(queryset=FichaRecurso.objects.all())
 
@@ -120,10 +129,53 @@ class ColaReservaSerializer(serializers.ModelSerializer):
     def get_posicion(self, entrada):
         if entrada.estado != EstadoCola.ESPERANDO:
             return None
+        if hasattr(entrada, 'posicion_fifo'):
+            return entrada.posicion_fifo
         return ColaReserva.objects.filter(
-            ficha_recurso=entrada.ficha_recurso, estado=EstadoCola.ESPERANDO,
-            fecha_solicitud__lte=entrada.fecha_solicitud,
-        ).count()
+            ficha_recurso_id=entrada.ficha_recurso_id, estado=EstadoCola.ESPERANDO,
+        ).filter(Q(fecha_solicitud__lt=entrada.fecha_solicitud) | Q(
+            fecha_solicitud=entrada.fecha_solicitud, pk__lte=entrada.pk,
+        )).count()
+
+
+class ColaAdminEntradaSerializer(ColaReservaSerializer):
+    usuario_nombre = serializers.CharField(source='usuario.get_full_name', read_only=True)
+    suspendido_hasta = serializers.DateField(source='usuario.suspendido_hasta', read_only=True)
+    usuario_activo = serializers.BooleanField(source='usuario.is_active', read_only=True)
+
+    class Meta(ColaReservaSerializer.Meta):
+        fields = ColaReservaSerializer.Meta.fields + ['usuario_nombre', 'suspendido_hasta', 'usuario_activo']
+        read_only_fields = fields
+
+
+class ColaRecursoAdminSerializer(serializers.ModelSerializer):
+    categoria_nombre = serializers.CharField(source='categoria.nombre', read_only=True, default=None)
+    total_ejemplares = serializers.IntegerField(read_only=True)
+    disponibles = serializers.IntegerField(read_only=True)
+    prestados = serializers.IntegerField(read_only=True)
+    reservados = serializers.IntegerField(read_only=True)
+    mantenimiento = serializers.IntegerField(read_only=True)
+    esperando = serializers.IntegerField(read_only=True)
+    atendidos = serializers.IntegerField(read_only=True)
+    cancelados = serializers.IntegerField(read_only=True)
+    limite_cola = serializers.SerializerMethodField()
+    cola = serializers.SerializerMethodField()
+
+    class Meta:
+        model = FichaRecurso
+        fields = ['id', 'nombre', 'categoria_nombre', 'estado_ficha', 'total_ejemplares', 'disponibles',
+                  'prestados', 'reservados', 'mantenimiento', 'esperando', 'atendidos', 'cancelados', 'limite_cola', 'cola']
+        read_only_fields = fields
+
+    def get_limite_cola(self, ficha) -> int:
+        return MAX_USUARIOS_COLA
+
+    @extend_schema_field(ColaAdminEntradaSerializer(many=True))
+    def get_cola(self, ficha):
+        # El prefetch contiene TODAS las solicitudes pendientes en orden FIFO.
+        for posicion, entrada in enumerate(ficha.cola_pendiente, 1):
+            entrada.posicion_fifo = posicion
+        return ColaAdminEntradaSerializer(ficha.cola_pendiente, many=True).data
 
 
 class DevolucionSerializer(serializers.Serializer):

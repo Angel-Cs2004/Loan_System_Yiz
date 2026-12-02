@@ -553,6 +553,28 @@ class ColaTests(PrestamoTestCase):
         self.assertEqual(asignado.ejemplar_fisico.ficha_recurso, self.fichas[0])
         self.assertTrue(any('disponible' in m.subject.lower() for m in mail.outbox))
 
+    def test_detalle_cola_muestra_ejemplar_reservado_real(self):
+        ficha = self.fichas[0]
+        prestamo_id = self.agotar_con_prestamo(ficha)
+        self.tercero.first_name = 'Usuario'
+        self.tercero.last_name = 'En espera'
+        self.tercero.save(update_fields=['first_name', 'last_name'])
+        self.unirse(self.tercero, ficha)
+        self.unirse(self.cuarto, ficha)
+        self.como_admin()
+        respuesta = self.client.post(f'/prestamos/admin/reservas/{prestamo_id}/devolver/', {'condicion': CondicionEjemplar.BUENO})
+        self.assertEqual(respuesta.status_code, 200)
+        reservas = self.client.get('/prestamos/admin/reservas/', {'ficha_recurso': str(ficha.pk), 'estado': 'RESERVADO'})
+        self.assertEqual(reservas.status_code, 200)
+        asignado = next(x for x in reservas.data['results'] if x['usuario'] == self.tercero.pk)
+        prestamo = Prestamo.objects.get(usuario=self.tercero, estado=EstadoPrestamo.RESERVADO)
+        self.assertEqual(asignado['usuario_nombre'], 'Usuario En espera')
+        self.assertEqual(asignado['codigo_inventario'], prestamo.ejemplar_fisico.codigo_inventario)
+        espera = self.client.get('/prestamos/admin/cola/', {'ficha_recurso': str(ficha.pk), 'estado': 'ESPERANDO'})
+        self.assertEqual([x['usuario'] for x in espera.data['results']], [self.cuarto.pk])
+        self.client.force_authenticate(self.cuarto)
+        self.assertEqual(self.client.get('/prestamos/admin/reservas/', {'ficha_recurso': str(ficha.pk), 'estado': 'RESERVADO'}).status_code, 403)
+
     def test_cascada_si_el_primero_no_recoge(self):
         prestamo_id = self.agotar_con_prestamo(self.fichas[0])
         self.unirse(self.tercero, self.fichas[0])
@@ -574,6 +596,60 @@ class ColaTests(PrestamoTestCase):
         entrada_id = self.unirse(self.tercero, self.fichas[0]).data['id']
         self.assertEqual(self.client.delete(f'/prestamos/cola/{entrada_id}/').status_code, 204)
         self.assertEqual(ColaReserva.objects.get(pk=entrada_id).estado, EstadoCola.CANCELADO)
+
+    def test_limite_tres_y_cupo_liberado_al_cancelar(self):
+        ficha = self.fichas[0]
+        self.agotar_con_prestamo(ficha)
+        quinto = Usuario.objects.create_user('quinto@test.com', 'ClaveSegura123', dni='10000006', cui='20200005', tipo_usuario=TipoUsuario.STUDENT)
+        self.assertEqual(self.unirse(self.tercero, ficha).status_code, 201)
+        self.assertEqual(self.unirse(self.cuarto, ficha).status_code, 201)
+        entrada = self.unirse(quinto, ficha)
+        self.assertEqual(entrada.status_code, 201)
+        self.assertEqual(entrada.data['posicion'], 3)
+        self.assertEqual(self.unirse(self.admin, ficha).status_code, 400)
+        self.client.force_authenticate(quinto)
+        self.assertEqual(self.client.delete(f"/prestamos/cola/{entrada.data['id']}/").status_code, 204)
+        self.assertEqual(self.unirse(self.admin, ficha).status_code, 201)
+        self.assertEqual(ficha.cola.filter(estado=EstadoCola.ESPERANDO).count(), 3)
+
+    def test_recursos_agrupados_busqueda_y_conteos(self):
+        ficha = self.fichas[0]
+        self.agotar_con_prestamo(ficha)
+        self.unirse(self.tercero, ficha)
+        self.unirse(self.cuarto, ficha)
+        ColaReserva.objects.create(usuario=self.admin, ficha_recurso=ficha, estado=EstadoCola.CANCELADO)
+        self.assertEqual(self.client.get('/prestamos/admin/cola/recursos/').status_code, 403)
+        detalle = self.client.get(f'/catalogo/recursos/{ficha.pk}/')
+        self.assertEqual(detalle.data['cola_esperando'], 2)
+        self.assertEqual(detalle.data['limite_cola'], 3)
+        self.como_admin()
+        respuesta = self.client.get('/prestamos/admin/cola/recursos/', {'q': 'RECURSO 0', 'estado': 'ESPERANDO', 'page_size': 1})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.data['count'], 1)
+        tarjeta = respuesta.data['results'][0]
+        self.assertEqual(tarjeta['total_ejemplares'], 2)
+        self.assertEqual(tarjeta['disponibles'], 0)
+        self.assertEqual(tarjeta['prestados'], 1)
+        self.assertEqual(tarjeta['reservados'], 1)
+        self.assertEqual(tarjeta['esperando'], 2)
+        self.assertEqual(tarjeta['cancelados'], 1)
+        self.assertEqual([x['posicion'] for x in tarjeta['cola']], [1, 2])
+        self.assertEqual([x['usuario'] for x in tarjeta['cola']], [self.tercero.pk, self.cuarto.pk])
+        self.assertEqual(self.client.get('/prestamos/admin/cola/recursos/', {'q': 'inexistente'}).data['count'], 0)
+        self.assertEqual(self.client.get('/prestamos/admin/cola/recursos/', {'estado': 'ATENDIDO'}).data['count'], 0)
+
+    def test_cola_antigua_no_pierde_turnos(self):
+        ficha = self.fichas[0]
+        self.agotar_con_prestamo(ficha)
+        quinto = Usuario.objects.create_user('quinto@test.com', 'ClaveSegura123', dni='10000006', cui='20200005', tipo_usuario=TipoUsuario.STUDENT)
+        sexto = Usuario.objects.create_user('sexto@test.com', 'ClaveSegura123', dni='10000007', cui='20200006', tipo_usuario=TipoUsuario.STUDENT)
+        for usuario in (self.tercero, self.cuarto, quinto, sexto):
+            ColaReserva.objects.create(usuario=usuario, ficha_recurso=ficha)
+        self.assertEqual(self.unirse(self.admin, ficha).status_code, 400)
+        self.como_admin()
+        tarjeta = self.client.get('/prestamos/admin/cola/recursos/').data['results'][0]
+        self.assertEqual(tarjeta['esperando'], 4)
+        self.assertEqual(len(tarjeta['cola']), 4)
 
     def test_admin_ve_la_cola(self):
         self.agotar_con_prestamo(self.fichas[0])
@@ -716,3 +792,36 @@ class ConcurrenciaTests(TransactionTestCase):
         prestamos = self.en_paralelo((self.alumno, self.fichas[0]), (self.alumno, self.fichas[1]))
         self.assertEqual(len(prestamos), 1)
         self.assertEqual(Prestamo.objects.filter(usuario=self.alumno).count(), 1)
+
+    def test_cola_ultimo_cupo_con_solicitudes_simultaneas(self):
+        ficha = self.fichas[0]
+        registrar_prestamo(self.alumno, ficha, registrado_por=self.admin)
+        registrar_prestamo(self.otro, ficha, registrado_por=self.admin)
+        usuarios = [Usuario.objects.create_user(f'cola{i}@test.com', 'ClaveSegura123',
+                    dni=f'3000000{i}', cui=f'4000000{i}', tipo_usuario=TipoUsuario.STUDENT)
+                    for i in range(4)]
+        for usuario in usuarios[:2]:
+            services.unirse_a_cola(usuario, ficha)
+        barrera = threading.Barrier(2)
+        resultados = []
+
+        def entrar(usuario):
+            try:
+                barrera.wait(timeout=10)
+                services.unirse_a_cola(usuario, ficha)
+                resultados.append('creado')
+            except ValidationError:
+                resultados.append('lleno')
+            except Exception as exc:
+                resultados.append(exc)
+            finally:
+                connection.close()
+
+        hilos = [threading.Thread(target=entrar, args=(usuario,)) for usuario in usuarios[2:]]
+        for hilo in hilos:
+            hilo.start()
+        for hilo in hilos:
+            hilo.join(timeout=15)
+        self.assertFalse(any(hilo.is_alive() for hilo in hilos))
+        self.assertCountEqual(resultados, ['creado', 'lleno'])
+        self.assertEqual(ficha.cola.filter(estado=EstadoCola.ESPERANDO).count(), 3)
