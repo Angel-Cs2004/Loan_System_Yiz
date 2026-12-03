@@ -40,3 +40,6 @@ staticfiles/
 node_modules/
 frontend/crud_prestamos/dist/
 
+
+# Informes locales (no se suben)
+informe_sql/

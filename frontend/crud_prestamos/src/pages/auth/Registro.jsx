@@ -1,20 +1,17 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { registrar } from '../../api/auth'
 import { apiError } from '../../api/client'
-import { useAuth } from '../../context/AuthContext'
-import { inicioDe } from '../../routes/guards'
 import styles from './Auth.module.css'
-import AuthCard, { ErrorBox, Field, PasswordField, SubmitButton } from './AuthCard'
+import AuthCard, { ErrorBox, Field, PasswordField, SubmitButton, SuccessBox } from './AuthCard'
 
 const VACIO = { first_name: '', last_name: '', dni: '', cui: '', email: '', password: '', confirmacion: '' }
 
 export default function Registro() {
-  const { login } = useAuth()
-  const navigate = useNavigate()
   const [form, setForm] = useState(VACIO)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [registrado, setRegistrado] = useState('')
 
   const campo = key => value => setForm({ ...form, [key]: value })
 
@@ -27,14 +24,33 @@ export default function Registro() {
     }
     setLoading(true)
     const { confirmacion: _, ...datos } = form
+    const email = datos.email.trim()
     try {
-      await registrar({ ...datos, email: datos.email.trim() })
-      const user = await login(datos.email.trim(), datos.password)
-      navigate(inicioDe(user), { replace: true })
+      // La cuenta nace INACTIVA: no se inicia sesion hasta que el usuario
+      // la active con el enlace que le llega por correo.
+      await registrar({ ...datos, email })
+      setRegistrado(email)
     } catch (err) {
       setError(apiError(err))
+    } finally {
       setLoading(false)
     }
+  }
+
+  if (registrado) {
+    return (
+      <AuthCard
+        title="Revisa tu correo"
+        subtitle="Tu cuenta fue creada, pero aún no está activa."
+        footer={<Link to="/login">Ir a iniciar sesión</Link>}
+      >
+        <SuccessBox message={`Te enviamos un enlace de activación a ${registrado}.`} />
+        <p className={styles['auth-note']}>
+          Abre el correo y entra al enlace para activar tu cuenta. Después podrás iniciar sesión.
+          Si no lo ves en unos minutos, revisa la carpeta de spam.
+        </p>
+      </AuthCard>
+    )
   }
 
   return (

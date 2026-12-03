@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router-dom'
 import AdminLayout from './layouts/AdminLayout'
 import PortalLayout from './layouts/PortalLayout'
+import ActivarCuenta from './pages/auth/ActivarCuenta'
 import Login from './pages/auth/Login'
 import OlvidePassword from './pages/auth/OlvidePassword'
 import Registro from './pages/auth/Registro'
@@ -31,6 +32,7 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/registro" element={<Registro />} />
       </Route>
+      <Route path="/activar-cuenta" element={<ActivarCuenta />} />
       <Route path="/olvide-password" element={<OlvidePassword />} />
       <Route path="/restablecer-password" element={<RestablecerPassword />} />
 

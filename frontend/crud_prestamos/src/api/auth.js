@@ -17,6 +17,9 @@ export async function logout() {
 
 export const registrar = data => api.post('/users/registro/', data, { auth: false })
 
+export const activarCuenta = (uid, token) =>
+  api.post('/users/activar/', { uid, token }, { auth: false })
+
 export const getPerfil = () => api.get('/users/perfil/')
 export const updatePerfil = data => api.patch('/users/perfil/', data)
 
