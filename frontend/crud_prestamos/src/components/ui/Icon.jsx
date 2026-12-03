@@ -13,6 +13,7 @@ const PATHS = {
   catalog: 'M4 5h6v14H4zM14 5h6v14h-6zM10 8h4',
   back: 'M15 6l-6 6 6 6',
   plus: 'M12 5v14M5 12h14',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
 }
 
 export default function Icon({ name, size = 18 }) {

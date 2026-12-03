@@ -18,3 +18,7 @@ export const devolverPrestamo = (id, condicion, observaciones) =>
 export const marcarPerdido = (id, observaciones) =>
   api.post(`/prestamos/admin/reservas/${id}/perdido/`, observaciones ? { observaciones } : {})
 export const renovarPrestamo = id => api.post(`/prestamos/admin/reservas/${id}/renovar/`)
+
+export const listFeriados = params => api.get('/prestamos/admin/feriados/', params)
+export const createFeriado = data => api.post('/prestamos/admin/feriados/', data)
+export const deleteFeriado = id => api.delete(`/prestamos/admin/feriados/${id}/`)

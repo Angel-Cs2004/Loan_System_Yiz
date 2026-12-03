@@ -7,6 +7,7 @@ import OlvidePassword from './pages/auth/OlvidePassword'
 import Registro from './pages/auth/Registro'
 import RestablecerPassword from './pages/auth/RestablecerPassword'
 import Categorias from './pages/admin/Categorias'
+import Feriados from './pages/admin/Feriados'
 import Inicio from './pages/admin/Inicio'
 import Mostrador from './pages/admin/Mostrador'
 import PrestamoDetalle from './pages/admin/PrestamoDetalle'
@@ -57,6 +58,7 @@ export default function App() {
             <Route path="recursos/:id" element={<RecursoDetalle />} />
             <Route path="categorias" element={<Categorias />} />
             <Route path="politicas" element={<Politicas />} />
+            <Route path="feriados" element={<Feriados />} />
             <Route path="cola" element={<ColaEspera />} />
             <Route path="usuarios" element={<Usuarios />} />
             <Route path="usuarios/:id" element={<UsuarioDetalle />} />

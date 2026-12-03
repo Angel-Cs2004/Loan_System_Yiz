@@ -14,6 +14,7 @@ const NAV = [
   { to: '/admin/recursos', label: 'Fichas de recursos', icon: 'resources' },
   { to: '/admin/categorias', label: 'Categorías', icon: 'categories' },
   { to: '/admin/politicas', label: 'Políticas', icon: 'policies' },
+  { to: '/admin/feriados', label: 'Feriados', icon: 'calendar' },
   { to: '/admin/usuarios', label: 'Usuarios', icon: 'users' },
   { to: '/admin/perfil', label: 'Mi perfil', icon: 'profile' },
 ]
